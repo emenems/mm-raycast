@@ -1,15 +1,14 @@
-
-import { Action, ActionPanel, Clipboard, Color, Icon, List, Toast, showHUD, showToast } from "@raycast/api";
+import { Action, ActionPanel, Color, Icon, List, Toast, showHUD, showToast } from "@raycast/api";
 import { exec } from "child_process";
-import { homedir } from "os";
+import { useEffect, useState } from "react";
 import { promisify } from "util";
 import path from "path";
-const execp = promisify(exec);
 
 // Adjust to your workspace root
 const WORKSPACE = "/Users/A103421516/projects/sbc";
 const GROUP = "ais/nlp";
 const REMOTE = "https://gitlab.devops.telekom.de";
+const execp = promisify(exec);
 
 // Normalize repo folder path for all actions
 function getRepoFolder(repo: string): string {
@@ -37,6 +36,18 @@ type MR = {
   webUrl?: string; // resolved lazily
 };
 
+type MRDetailsData = {
+  url: string;
+  title: string;
+  state: string;
+  author: string;
+  labels: string[];
+  assignees: string[];
+  reviewers: string[];
+  comments: number;
+  number: number;
+  description: string;
+};
 
 export default function Command() {
   const { isLoading, data, error, reload } = useMRs();
@@ -111,35 +122,205 @@ function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
 }
 
 function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
+  const [details, setDetails] = useState<MRDetailsData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
   const url = `${REMOTE}/${GROUP}/${mr.repo}/-/merge_requests/${mr.id}`;
+
+  useEffect(() => {
+    async function fetchMRDetails() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const repoPath = getRepoFolder(mr.repo);
+        console.log(mr.repo)
+        const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr view ${mr.id} --repo ais/nlp/${mr.repo}`;
+        const { stdout } = await execp(cmd.trim(), { maxBuffer: 1024 * 1024 });
+
+        // Parse glab output
+        const lines = stdout.split("\n");
+        let description = "";
+        let isDescription = false;
+        const detailsData: MRDetailsData = {
+          url: url,
+          title: "",
+          state: "",
+          author: "",
+          labels: [],
+          assignees: [],
+          reviewers: [],
+          comments: 0,
+          number: mr.id,
+          description: ""
+        };
+
+        for (const line of lines) {
+          if (line.startsWith("--")) {
+            isDescription = true;
+            continue;
+          }
+          if (isDescription) {
+            description += line + "\n";
+            continue;
+          }
+          const [key, value] = line.split(":\t").map(s => s.trim());
+          if (!key || !value) continue;
+
+          switch (key) {
+            case "title":
+              detailsData.title = value;
+              break;
+            case "state":
+              detailsData.state = value;
+              break;
+            case "author":
+              detailsData.author = value;
+              break;
+            case "labels":
+              detailsData.labels = value.split(",").map(s => s.trim()).filter(Boolean);
+              break;
+            case "assignees":
+              detailsData.assignees = value.split(",").map(s => s.trim()).filter(Boolean);
+              break;
+            case "reviewers":
+              detailsData.reviewers = value.split(",").map(s => s.trim()).filter(Boolean);
+              break;
+            case "comments":
+              detailsData.comments = parseInt(value, 10) || 0;
+              break;
+            case "url":
+              detailsData.url = value;
+              break;
+          }
+        }
+        detailsData.description = description.trim();
+        setDetails(detailsData);
+      } catch (e: any) {
+        setError(e);
+        await showToast({ style: Toast.Style.Failure, title: "Failed to load MR details", message: e.message });
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchMRDetails();
+  }, [mr.id, mr.repo]);
+
+  if (error) {
+    return (
+      <List navigationTitle={`!${mr.id} · ${mr.repo}`} isLoading={false}>
+        <List.EmptyView
+          title="Failed to load MR details"
+          description={error.message}
+          icon={Icon.ExclamationMark}
+        />
+      </List>
+    );
+  }
+
   return (
-    <List navigationTitle={`!${mr.id} · ${mr.repo}`}>
-      <List.Item
-        title={mr.title}
-        subtitle={`${mr.source} ← ${mr.target}`}
-        accessories={[{ text: url, icon: Icon.Link }]}
-        actions={
-          <ActionPanel>
-            <Action.OpenInBrowser url={url} />
-            <Action
+    <List navigationTitle={`!${mr.id} · ${mr.repo}`} isLoading={isLoading}>
+      {details && (
+        <>
+          <List.Section title="Merge Request Details">
+            <List.Item
+              title="URL"
+              subtitle={details.url}
+              icon={Icon.Link}
+              actions={
+                <ActionPanel>
+                  <Action.OpenInBrowser url={details.url} />
+                  <Action.CopyToClipboard content={details.url} />
+                </ActionPanel>
+              }
+            />
+            <List.Item
+              title="Title"
+              subtitle={details.title}
+              icon={Icon.Text}
+            />
+            <List.Item
+              title="State"
+              subtitle={details.state}
+              icon={details.state === "open" ? { source: Icon.Circle, tintColor: Color.Green } : Icon.Circle}
+            />
+            <List.Item
+              title="Author"
+              subtitle={details.author}
+              icon={Icon.Person}
+            />
+            <List.Item
+              title="Assignees"
+              subtitle={details.assignees.join(", ") || "None"}
+              icon={Icon.TwoPeople}
+            />
+            <List.Item
+              title="Reviewers"
+              subtitle={details.reviewers.join(", ") || "None"}
+              icon={Icon.Eye}
+            />
+            <List.Item
+              title="Comments"
+              subtitle={details.comments.toString()}
+              icon={Icon.Bubble}
+            />
+            <List.Item
+              title="Labels"
+              subtitle={details.labels.join(", ") || "None"}
+              icon={Icon.Tag}
+            />
+          </List.Section>
+          {details.description && (
+            <List.Section title="Description">
+              <List.Item
+                title="Description"
+                subtitle={details.description}
+                icon={Icon.Document}
+              />
+            </List.Section>
+          )}
+          <List.Section title="Actions">
+            <List.Item
               title="Checkout Source Branch"
               icon={Icon.Download}
-              onAction={() => checkoutBranch(mr)}
+              actions={
+                <ActionPanel>
+                  <Action
+                    title="Checkout Source Branch"
+                    icon={Icon.Download}
+                    onAction={() => checkoutBranch(mr)}
+                  />
+                </ActionPanel>
+              }
             />
-            <Action
+            <List.Item
               title="Open Repository Folder"
               icon={Icon.Folder}
-              onAction={() => openRepoFolder(mr.repo)}
+              actions={
+                <ActionPanel>
+                  <Action
+                    title="Open Repository Folder"
+                    icon={Icon.Folder}
+                    onAction={() => openRepoFolder(mr.repo)}
+                  />
+                </ActionPanel>
+              }
             />
-            <Action.CopyToClipboard content={url} />
-            <Action
+            <List.Item
               title="Refresh"
-              shortcut={{ modifiers: ["cmd"], key: "r" }}
-              onAction={onReload}
+              icon={Icon.ArrowClockwise}
+              actions={
+                <ActionPanel>
+                  <Action
+                    title="Refresh"
+                    shortcut={{ modifiers: ["cmd"], key: "r" }}
+                    onAction={onReload}
+                  />
+                </ActionPanel>
+              }
             />
-          </ActionPanel>
-        }
-      />
+          </List.Section>
+        </>
+      )}
     </List>
   );
 }
@@ -250,6 +431,3 @@ async function checkoutBranch(mr: MR) {
     await showToast({ style: Toast.Style.Failure, title: "Checkout failed", message: e.stderr || e.message });
   }
 }
-
-// React shim for Raycast runtime
-import { useEffect, useState } from "react";
