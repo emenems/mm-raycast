@@ -34,6 +34,7 @@ type MR = {
   source: string; // source branch
   target: string; // target branch
   webUrl?: string; // resolved lazily
+  type?: "assignee" | "reviewer";
 };
 
 type MRDetailsData = {
@@ -69,9 +70,9 @@ export default function Command() {
       {data?.map((mr) => (
         <List.Item
           key={`${mr.repo}!${mr.id}`}
-          title={mr.title}
+          title={`${mr.title} (${mr.repo})`}
           subtitle={`${mr.repo}  ·  ${mr.source} ← ${mr.target}`}
-          accessories={[{ tag: `!${mr.id}`, icon: Icon.Hashtag }]}
+          icon={mr.type === "reviewer" ? Icon.Eye : Icon.Hashtag}
           actions={<MRActionPanel mr={mr} onReload={reload} />}
         />
       ))}
@@ -133,7 +134,6 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
       setError(null);
       try {
         const repoPath = getRepoFolder(mr.repo);
-        console.log(mr.repo)
         const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr view ${mr.id} --repo ais/nlp/${mr.repo}`;
         const { stdout } = await execp(cmd.trim(), { maxBuffer: 1024 * 1024 });
 
@@ -241,7 +241,7 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
             <List.Item
               title="State"
               subtitle={details.state}
-              icon={details.state === "open" ? { source: Icon.Circle, tintColor: Color.Green } : Icon.Circle}
+              icon={details.title.includes("Draft") ? { source: Icon.Circle, tintColor: Color.Orange } : (details.state === "open" ? { source: Icon.Circle, tintColor: Color.Green } : Icon.Circle)}
             />
             <List.Item
               title="Author"
@@ -261,7 +261,7 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
             <List.Item
               title="Comments"
               subtitle={details.comments.toString()}
-              icon={Icon.Bubble}
+              icon={details.comments > 0 ? { source: Icon.Bubble, tintColor: Color.Blue } : Icon.Bubble}
             />
             <List.Item
               title="Labels"
@@ -334,8 +334,13 @@ function useMRs() {
     setIsLoading(true);
     setError(null);
     try {
-      const list = await listMRs();
-      setData(list);
+      // Fetch assigned MRs
+      const assigned = await listMRs("--assignee=@me", "assignee");
+      // Fetch reviewer MRs
+      const reviewing = await listMRs("--reviewer=@me", "reviewer");
+      // Merge, avoid duplicates (by id+repo)
+      const all = [...assigned, ...reviewing.filter(r => !assigned.some(a => a.id === r.id && a.repo === r.repo))];
+      setData(all);
     } catch (e: any) {
       setError(e);
     } finally {
@@ -352,8 +357,8 @@ function useMRs() {
 
 // Equivalent of your awk parsing, but safer in JS.
 // We execute `glab` in WORKSPACE to keep local repo context available.
-async function listMRs(): Promise<MR[]> {
-  const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr list -g ${GROUP} --assignee=@me`;
+async function listMRs(flag = "--assignee=@me", type: "assignee" | "reviewer" = "assignee"): Promise<MR[]> {
+  const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr list -g ${GROUP} ${flag}`;
   const { stdout } = await execp(cmd, { maxBuffer: 1024 * 1024 });
   const lines = stdout.split("\n");
 
@@ -383,14 +388,14 @@ async function listMRs(): Promise<MR[]> {
     rest = repoMatch[2];
 
     // 3) Extract branches: "(source) ← (target)" at the end
-    const branchesMatch = rest.match(/\(([^)]+)\)\s+←\s+\(([^)]+)\)\s*$/);
-    const source = branchesMatch ? branchesMatch[1] : "";
-    const target = branchesMatch ? branchesMatch[2] : "";
+    const sourceMatch = rest.match(/\(([^)]+)\)\s+←\s+\(([^)]+)\)\s*$/);
+    const source = sourceMatch ? sourceMatch[1] : "";
+    const target = sourceMatch ? sourceMatch[2] : "";
 
     // 4) Title is rest without the trailing branches
-    const title = branchesMatch ? rest.replace(/\([^)]+\)\s+←\s+\([^)]+\)\s*$/, "").trim() : rest.trim();
+    const title = sourceMatch ? rest.replace(/\([^)]+\)\s+←\s+\([^)]+\)\s*$/, "").trim() : rest.trim();
 
-    mrs.push({ id, repo, title, source, target });
+    mrs.push({ id, repo, title, source, target, type });
   }
 
   return mrs;
