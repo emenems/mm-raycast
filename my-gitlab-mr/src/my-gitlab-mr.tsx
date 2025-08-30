@@ -112,14 +112,12 @@ function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
 
 function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
   const url = `${REMOTE}/${GROUP}/${mr.repo}/-/merge_requests/${mr.id}`;
-  const { details, isLoading, error, reload } = useMRDetails(mr);
   return (
-    <List navigationTitle={`!${mr.id} · ${mr.repo}`} isLoading={isLoading}>
+    <List navigationTitle={`!${mr.id} · ${mr.repo}`}>
       <List.Item
         title={mr.title}
         subtitle={`${mr.source} ← ${mr.target}`}
         accessories={[{ text: url, icon: Icon.Link }]}
-        detail={<List.Item.Detail markdown={details || (error ? `**Error:** ${error.message}` : "Loading...")} />}
         actions={
           <ActionPanel>
             <Action.OpenInBrowser url={url} />
@@ -137,48 +135,13 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
             <Action
               title="Refresh"
               shortcut={{ modifiers: ["cmd"], key: "r" }}
-              onAction={reload}
+              onAction={onReload}
             />
           </ActionPanel>
         }
       />
     </List>
   );
-// Fetch MR details using glab mr view
-function useMRDetails(mr: MR) {
-  const [details, setDetails] = useState<string>("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  async function load() {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const folder = getRepoFolder(mr.repo);
-      // Prefer id, fallback to source branch
-      const ref = mr.id ? mr.id : mr.source;
-      const cmd = `cd "${folder}" && /opt/homebrew/bin/glab mr view ${ref}`;
-      const { stdout } = await execp(cmd, { maxBuffer: 1024 * 1024 });
-      setDetails(`
-\`\`\`
-${stdout.trim()}
-\`\`\`
-`);
-    } catch (e: any) {
-      setError(e);
-      setDetails("");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mr.id, mr.repo]);
-
-  return { details, isLoading, error, reload: load };
-}
 }
 
 function useMRs() {
