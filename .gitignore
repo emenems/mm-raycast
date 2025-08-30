@@ -1,0 +1,14 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+my-gitlab-mr/node_modules
+
+# Raycast specific files
+my-gitlab-mr/raycast-env.d.ts
+my-gitlab-mr/.raycast-swift-build
+my-gitlab-mr/.swiftpm
+compiled_raycast_swift
+compiled_raycast_rust
+
+# misc
+.DS_Store
