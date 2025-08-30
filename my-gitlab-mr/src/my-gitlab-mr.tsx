@@ -234,10 +234,15 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
               }
             />
             <List.Item
-              title="Title"
-              subtitle={details.title}
+              title={details.title}
               icon={Icon.Text}
             />
+            {details.description && (
+              <List.Item
+                title={details.description}
+                icon={Icon.Document}
+              />
+            )}
             <List.Item
               title="State"
               subtitle={details.state}
@@ -269,15 +274,6 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
               icon={Icon.Tag}
             />
           </List.Section>
-          {details.description && (
-            <List.Section title="Description">
-              <List.Item
-                title="Description"
-                subtitle={details.description}
-                icon={Icon.Document}
-              />
-            </List.Section>
-          )}
           <List.Section title="Actions">
             <List.Item
               title="Checkout Source Branch"
@@ -301,6 +297,19 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
                     title="Open Repository Folder"
                     icon={Icon.Folder}
                     onAction={() => openRepoFolder(mr.repo)}
+                  />
+                </ActionPanel>
+              }
+            />
+            <List.Item
+              title="Open in VS Code"
+              icon={Icon.Code}
+              actions={
+                <ActionPanel>
+                  <Action
+                    title="Open in VS Code"
+                    icon={Icon.Code}
+                    onAction={() => openRepoInVSCode(mr.repo)}
                   />
                 </ActionPanel>
               }
