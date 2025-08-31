@@ -10,8 +10,37 @@
     {
       "name": "my-gitlab-mr",
       "title": "my gitlab mr",
-      "description": "",
+      "description": "list gitlab merge requests - with me as assignee or reviewer",
       "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "group",
+      "type": "textfield",
+      "required": true,
+      "title": "GitLab Group",
+      "description": "Name of your GitLab group",
+      "placeholder": "ais/nlp",
+      "default": "ais/nlp"
+    },
+    {
+      "name": "workspace",
+      "type": "textfield",
+      "required": true,
+      "title": "Workspace",
+      "description": "Path to your GitLab workspace",
+      "placeholder": "/Users/A103421516/projects/sbc",
+      "default": "/Users/A103421516/projects/sbc"
+    },
+    {
+      "name": "remote",
+      "type": "textfield",
+      "required": true,
+      "title": "Remote",
+      "description": "URL of your GitLab remote",
+      "placeholder": "https://gitlab.devops.telekom.de",
+      "default": "https://gitlab.devops.telekom.de"
     }
   ],
   "dependencies": {

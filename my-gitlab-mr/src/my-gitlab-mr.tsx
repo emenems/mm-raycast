@@ -1,13 +1,11 @@
-import { Action, ActionPanel, Color, Icon, List, Toast, showHUD, showToast } from "@raycast/api";
+import { Action, ActionPanel, Color, Icon, List, Toast, showHUD, showToast, getPreferenceValues } from "@raycast/api";
 import { exec } from "child_process";
 import { useEffect, useState } from "react";
 import { promisify } from "util";
 import path from "path";
 
 // Adjust to your workspace root
-const WORKSPACE = "/Users/A103421516/projects/sbc";
-const GROUP = "ais/nlp";
-const REMOTE = "https://gitlab.devops.telekom.de";
+const { workspace, group, remote } = getPreferenceValues();
 const execp = promisify(exec);
 
 // Normalize repo folder path for all actions
@@ -18,18 +16,18 @@ function getRepoFolder(repo: string): string {
   }
   if (normalizedRepo.startsWith("sbc/")) {
     normalizedRepo = normalizedRepo.replace(/^sbc\//, "");
-    return path.join(WORKSPACE, normalizedRepo);
+    return path.join(workspace, normalizedRepo);
   }
   if (!repo.startsWith("projects/") && !repo.startsWith("sbc/")) {
-    const workspaceBase = WORKSPACE.replace(/\/sbc$/, "");
+    const workspaceBase = workspace.replace(/\/sbc$/, "");
     return path.join(workspaceBase, normalizedRepo);
   }
-  return path.join(WORKSPACE, normalizedRepo);
+  return path.join(workspace, normalizedRepo);
 }
 
 type MR = {
   id: number; // 113
-  repo: string; // repository name relative to GROUP
+  repo: string; // repository name relative to group
   title: string;
   source: string; // source branch
   target: string; // target branch
@@ -92,7 +90,12 @@ function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
       />
       <Action.OpenInBrowser
         title="Open in Browser"
-        url={`${REMOTE}/${GROUP}/${mr.repo}/-/merge_requests/${mr.id}`}
+        url={`${remote}/${group}/${mr.repo}/-/merge_requests/${mr.id}`}
+      />
+      <Action
+        title="Open in VS Code"
+        icon={Icon.Code}
+        onAction={() => openRepoInVSCode(mr.repo)}
       />
       <Action
         title="Checkout Source Branch"
@@ -106,12 +109,7 @@ function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
       />
       <Action.CopyToClipboard
         title="Copy MR URL"
-        content={`${REMOTE}/${GROUP}/${mr.repo}/-/merge_requests/${mr.id}`}
-      />
-      <Action
-        title="Open in VS Code"
-        icon={Icon.Code}
-        onAction={() => openRepoInVSCode(mr.repo)}
+        content={`${remote}/${group}/${mr.repo}/-/merge_requests/${mr.id}`}
       />
       <Action
         title="Refresh"
@@ -126,7 +124,7 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
   const [details, setDetails] = useState<MRDetailsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const url = `${REMOTE}/${GROUP}/${mr.repo}/-/merge_requests/${mr.id}`;
+  const url = `${remote}/${group}/${mr.repo}/-/merge_requests/${mr.id}`;
 
   useEffect(() => {
     async function fetchMRDetails() {
@@ -134,7 +132,7 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
       setError(null);
       try {
         const repoPath = getRepoFolder(mr.repo);
-        const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr view ${mr.id} --repo ais/nlp/${mr.repo}`;
+        const cmd = `cd "${workspace}" && /opt/homebrew/bin/glab mr view ${mr.id} --repo ais/nlp/${mr.repo}`;
         const { stdout } = await execp(cmd.trim(), { maxBuffer: 1024 * 1024 });
 
         // Parse glab output
@@ -365,9 +363,9 @@ function useMRs() {
 }
 
 // Equivalent of your awk parsing, but safer in JS.
-// We execute `glab` in WORKSPACE to keep local repo context available.
+// We execute `glab` in workspace to keep local repo context available.
 async function listMRs(flag = "--assignee=@me", type: "assignee" | "reviewer" = "assignee"): Promise<MR[]> {
-  const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr list -g ${GROUP} ${flag}`;
+  const cmd = `cd "${workspace}" && /opt/homebrew/bin/glab mr list -g ${group} ${flag}`;
   const { stdout } = await execp(cmd, { maxBuffer: 1024 * 1024 });
   const lines = stdout.split("\n");
 
