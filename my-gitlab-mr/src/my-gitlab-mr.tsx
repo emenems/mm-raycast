@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { promisify } from "util";
 import path from "path";
 
-// Adjust to your workspace root
-const { workspace, group, remote } = getPreferenceValues();
+// Adjust to your WORKSPACE root
+const { WORKSPACE, GROUPS, REMOTE } = getPreferenceValues();
 const execp = promisify(exec);
 
 // Normalize repo folder path for all actions
@@ -16,13 +16,13 @@ function getRepoFolder(repo: string): string {
   }
   if (normalizedRepo.startsWith("sbc/")) {
     normalizedRepo = normalizedRepo.replace(/^sbc\//, "");
-    return path.join(workspace, normalizedRepo);
+    return path.join(WORKSPACE, normalizedRepo);
   }
   if (!repo.startsWith("projects/") && !repo.startsWith("sbc/")) {
-    const workspaceBase = workspace.replace(/\/sbc$/, "");
-    return path.join(workspaceBase, normalizedRepo);
+    const WORKSPACEBase = WORKSPACE.replace(/\/sbc$/, "");
+    return path.join(WORKSPACEBase, normalizedRepo);
   }
-  return path.join(workspace, normalizedRepo);
+  return path.join(WORKSPACE, normalizedRepo);
 }
 
 type MR = {
@@ -49,7 +49,9 @@ type MRDetailsData = {
 };
 
 export default function Command() {
-  const { isLoading, data, error, reload } = useMRs();
+  const groupOptions = GROUPS.split(';').map((g: string) => g.trim()).filter(Boolean);
+  const [selectedGroup, setSelectedGroup] = useState(groupOptions[0]);
+  const { isLoading, data, error, reload } = useMRs(selectedGroup);
 
   if (error) {
     return (
@@ -64,14 +66,24 @@ export default function Command() {
   }
 
   return (
-    <List searchBarPlaceholder="Search your MRs…" isLoading={isLoading}>
+    <List
+      searchBarPlaceholder="Search your MRs…"
+      isLoading={isLoading}
+      searchBarAccessory={
+        <List.Dropdown tooltip="Select Group" storeValue={true} onChange={setSelectedGroup} defaultValue={selectedGroup}>
+          {groupOptions.map((group: string) => (
+            <List.Dropdown.Item key={group} title={group} value={group} />
+          ))}
+        </List.Dropdown>
+      }
+    >
       {data?.map((mr) => (
         <List.Item
           key={`${mr.repo}!${mr.id}`}
           title={`${mr.title} (${mr.repo})`}
           subtitle={`${mr.repo}  ·  ${mr.source} ← ${mr.target}`}
           icon={mr.type === "reviewer" ? Icon.Eye : Icon.Hashtag}
-          actions={<MRActionPanel mr={mr} onReload={reload} />}
+          actions={<MRActionPanel mr={mr} onReload={reload} group={selectedGroup} />}
         />
       ))}
       {data && data.length === 0 && (
@@ -81,21 +93,21 @@ export default function Command() {
   );
 }
 
-function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
+function MRActionPanel({ mr, onReload, group }: { mr: MR; onReload: () => void; group: string }) {
   return (
     <ActionPanel>
       <Action.Push
         title="Show Details"
-        target={<MRDetails mr={mr} onReload={onReload} />}
-      />
-      <Action.OpenInBrowser
-        title="Open in Browser"
-        url={`${remote}/${group}/${mr.repo}/-/merge_requests/${mr.id}`}
+        target={<MRDetails mr={mr} onReload={onReload} group={group} />}
       />
       <Action
         title="Open in VS Code"
         icon={Icon.Code}
         onAction={() => openRepoInVSCode(mr.repo)}
+      />
+      <Action.OpenInBrowser
+        title="Open in Browser"
+        url={`${REMOTE}/${group}/${mr.repo}/-/merge_requests/${mr.id}`}
       />
       <Action
         title="Checkout Source Branch"
@@ -109,7 +121,7 @@ function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
       />
       <Action.CopyToClipboard
         title="Copy MR URL"
-        content={`${remote}/${group}/${mr.repo}/-/merge_requests/${mr.id}`}
+        content={`${REMOTE}/${group}/${mr.repo}/-/merge_requests/${mr.id}`}
       />
       <Action
         title="Refresh"
@@ -120,11 +132,11 @@ function MRActionPanel({ mr, onReload }: { mr: MR; onReload: () => void }) {
   );
 }
 
-function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
+function MRDetails({ mr, onReload, group }: { mr: MR; onReload: () => void; group: string }) {
   const [details, setDetails] = useState<MRDetailsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const url = `${remote}/${group}/${mr.repo}/-/merge_requests/${mr.id}`;
+  const url = `${REMOTE}/${group}/${mr.repo}/-/merge_requests/${mr.id}`;
 
   useEffect(() => {
     async function fetchMRDetails() {
@@ -132,7 +144,7 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
       setError(null);
       try {
         const repoPath = getRepoFolder(mr.repo);
-        const cmd = `cd "${workspace}" && /opt/homebrew/bin/glab mr view ${mr.id} --repo ais/nlp/${mr.repo}`;
+        const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr view ${mr.id} --repo ${group}/${mr.repo}`;
         const { stdout } = await execp(cmd.trim(), { maxBuffer: 1024 * 1024 });
 
         // Parse glab output
@@ -332,7 +344,7 @@ function MRDetails({ mr, onReload }: { mr: MR; onReload: () => void }) {
   );
 }
 
-function useMRs() {
+function useMRs(selectedGroup: string) {
   const [data, setData] = useState<MR[] | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -342,9 +354,9 @@ function useMRs() {
     setError(null);
     try {
       // Fetch assigned MRs
-      const assigned = await listMRs("--assignee=@me", "assignee");
+      const assigned = await listMRs("--assignee=@me", "assignee", selectedGroup);
       // Fetch reviewer MRs
-      const reviewing = await listMRs("--reviewer=@me", "reviewer");
+      const reviewing = await listMRs("--reviewer=@me", "reviewer", selectedGroup);
       // Merge, avoid duplicates (by id+repo)
       const all = [...assigned, ...reviewing.filter(r => !assigned.some(a => a.id === r.id && a.repo === r.repo))];
       setData(all);
@@ -357,15 +369,16 @@ function useMRs() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [selectedGroup]);
 
   return { data: data ?? [], isLoading, error, reload: load };
 }
 
 // Equivalent of your awk parsing, but safer in JS.
-// We execute `glab` in workspace to keep local repo context available.
-async function listMRs(flag = "--assignee=@me", type: "assignee" | "reviewer" = "assignee"): Promise<MR[]> {
-  const cmd = `cd "${workspace}" && /opt/homebrew/bin/glab mr list -g ${group} ${flag}`;
+// We execute `glab` in WORKSPACE to keep local repo context available.
+async function listMRs(flag = "--assignee=@me", type: "assignee" | "reviewer" = "assignee", groupOverride?: string): Promise<MR[]> {
+  const group = groupOverride || GROUPS.split(';')[0];
+  const cmd = `cd "${WORKSPACE}" && /opt/homebrew/bin/glab mr list -g ${group} ${flag}`;
   const { stdout } = await execp(cmd, { maxBuffer: 1024 * 1024 });
   const lines = stdout.split("\n");
 

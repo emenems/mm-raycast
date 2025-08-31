@@ -16,16 +16,16 @@
   ],
   "preferences": [
     {
-      "name": "group",
+      "name": "GROUPS",
       "type": "textfield",
       "required": true,
-      "title": "GitLab Group",
-      "description": "Name of your GitLab group",
+      "title": "GitLab Groups",
+      "description": "Name of your GitLab groups. Use `;` to separate multiple groups.",
       "placeholder": "ais/nlp",
       "default": "ais/nlp"
     },
     {
-      "name": "workspace",
+      "name": "WORKSPACE",
       "type": "textfield",
       "required": true,
       "title": "Workspace",
@@ -34,7 +34,7 @@
       "default": "/Users/A103421516/projects/sbc"
     },
     {
-      "name": "remote",
+      "name": "REMOTE",
       "type": "textfield",
       "required": true,
       "title": "Remote",
